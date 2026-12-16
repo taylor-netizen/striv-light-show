@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fan light show</title>
+<meta name="claude:search" content="A browser-based fan light show for school basketball games. An athletic director picks school colors, an effect and a sync mode, then shows a QR code; fans scan it and their phone screens flash in time with the arena music. Similar to a stadium phone light show or crowd LED wristband show.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f6,#0b0b10);--card:light-dark(#fff,#16161e);--ink:light-dark(#111118,#f2f2f5);--mute:light-dark(#5b5b66,#9a9aa8);--line:light-dark(#dcdce2,#2a2a36);--acc:#e11d2e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Barlow Condensed",Impact,sans-serif;line-height:1.05;margin:0}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:10px;border:0;padding:0 18px;font-weight:600;cursor:pointer;background:var(--acc);color:#fff}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="admin">
+<style>
+#admin header{background:#0b0b10;color:#fff;padding:28px 0 24px;border-bottom:6px solid var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+#admin header h1{font-size:clamp(34px,6vw,52px);font-weight:800}
+#admin header p{margin:6px 0 0;color:#b9b9c6;max-width:60ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;padding-top:20px;padding-bottom:40px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{font-size:26px;margin-bottom:10px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.hint{color:var(--mute);font-size:14px;margin:4px 0 0}
+input[type=text],input[type=url],input[type=number],input[type=datetime-local],select{width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.colors{display:flex;gap:10px;flex-wrap:wrap}
+.colors input{width:56px;height:48px;border:1px solid var(--line);border-radius:10px;padding:2px;background:var(--bg)}
+.seg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.seg label{margin:0;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:400;cursor:pointer;font-size:14px}
+.seg label:has(input:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.seg b{display:block;font-size:16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.live{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+@media(max-width:480px){.live{grid-template-columns:minmax(0,1fr)}}
+.phone{width:150px;height:290px;border-radius:26px;border:8px solid #22222c;background:#000;margin:0 auto}
+#qr{background:#fff;padding:12px;border-radius:12px;width:max-content;max-width:100%}
+#qr img,#qr canvas{display:block;width:200px;height:200px}
+#link{font-size:13px;word-break:break-all;color:var(--mute);margin-top:8px}
+ol{padding-left:20px;margin:0}
+ol li{margin:6px 0}
+</style>
+<header><div class="wrap"><h1>Fan light show</h1><p>Set your colors and effect, put the QR code on the video board, and fans' phones flash with the music when the lights go down.</p></div></header>
+<div class="wrap grid">
+<form class="card" id="f">
+<h2>Show setup</h2>
+<label for="name">School or team name</label>
+<input id="name" type="text" value="Lincoln High Lions">
+<label>School colors</label>
+<div class="colors"><input type="color" id="c1" value="#e11d2e" aria-label="Color 1"><input type="color" id="c2" value="#ffffff" aria-label="Color 2"><input type="color" id="c3" value="#1d4ed8" aria-label="Color 3"><input type="color" id="c4" value="#000000" aria-label="Color 4"></div>
+<p class="hint">Black is skipped. Set a slot to black to run only 2 or 3 colors.</p>
+<label for="fx">Effect</label>
+<select id="fx">
+<option value="pulse">Pulse: flash on every beat, colors rotate</option>
+<option value="chase">Chase: new color on every beat</option>
+<option value="wave">Wave: colors roll across sections</option>
+<option value="strobe">Strobe: white flashes on the beat</option>
+</select>
+<label>How phones keep time</label>
+<div class="seg">
+<label><input type="radio" name="mode" id="mMic" value="mic" checked> <b>Listen to music</b>Phones hear the PA and flash on the beat.</label>
+<label><input type="radio" name="mode" id="mClock" value="clock"> <b>Clock beat</b>No mic needed. Phones flash at your BPM.</label>
+</div>
+<label for="bpm">Song tempo (BPM)</label>
+<input id="bpm" type="number" min="60" max="200" value="120">
+<p class="hint">Sets the beat in clock mode and how fast colors change in both modes.</p>
+<label for="sens">Beat sensitivity</label>
+<input id="sens" type="range" min="1" max="10" value="5">
+<label for="start">Start time (optional)</label>
+<input id="start" type="datetime-local">
+<p class="hint">Blank = starts when a fan taps Join. If set, screens stay dark until then.</p>
+<label for="dur">Show length in minutes (optional)</label>
+<input id="dur" type="number" min="1" max="60" placeholder="e.g. 3">
+<label for="base">Fan page web address</label>
+<input id="base" type="url">
+<p class="hint">Where this file is hosted, like striv.tv/lightshow. The QR code points here.</p>
+</form>
+<div style="display:grid;gap:20px;align-content:start">
+<section class="card"><h2>Live preview</h2><div class="live"><div class="phone" id="pv"></div><div><p class="hint" style="margin-top:0">The preview runs on the clock beat. On game night, mic mode follows the actual song.</p><div class="row"><button type="button" id="openFan">Open fan view</button></div></div></div></section>
+<section class="card"><h2>Fan QR code</h2><div id="qr"></div><div id="link"></div><div class="row"><button type="button" id="copy">Copy link</button><button type="button" class="ghost" id="board">Show QR full screen</button></div><p class="hint" id="copied"></p></section>
+<section class="card"><h2>Game night</h2><ol><li>Put the QR on the video board 2 to 3 minutes before lights down.</li><li>PA read: "Scan, tap Join, allow the mic, brightness all the way up."</li><li>Kill the lights and start the song.</li><li>Pick songs with a strong kick drum. Mic mode works best when the PA is loud.</li></ol></section>
+</div>
+</div>
+</div>
+
+<div id="boardV" hidden>
+<style>#boardV{position:fixed;inset:0;background:#000;color:#fff;display:grid;place-items:center;text-align:center;z-index:9;padding:20px}#boardV .big{font-size:clamp(32px,7vw,72px)}#bq{background:#fff;padding:16px;border-radius:16px;display:inline-block;margin:18px 0}#bq img,#bq canvas{width:min(60vh,70vw);height:auto;display:block}</style>
+<div><div class="big" id="bName"></div><div id="bq"></div><div style="font-size:clamp(18px,3vw,30px)">Scan to join the light show</div><button type="button" class="ghost" id="bClose" style="color:#fff;margin-top:18px">Close</button></div>
+</div>
+
+<div id="fan" hidden>
+<style>
+#fan{position:fixed;inset:0;background:#000;color:#fff;z-index:8}
+#join{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;overflow:auto}
+#join .big{font-size:clamp(40px,11vw,64px);font-weight:800}
+#join p{color:#c8c8d4;max-width:34ch;margin:12px auto}
+#stripe{height:10px;border-radius:5px;margin:16px auto;max-width:240px}
+#secs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+#secs button{background:#22222c;min-width:48px}
+#secs button[aria-pressed=true]{background:#fff;color:#000}
+#joinBtn{font-size:22px;min-height:60px;padding:0 40px;margin-top:10px}
+#stage{position:absolute;inset:0}
+#msg{position:absolute;left:0;right:0;top:40%;text-align:center;font-family:"Barlow Condensed",sans-serif;font-size:30px;padding:0 20px}
+#status{position:absolute;left:0;right:0;bottom:max(16px,env(safe-area-inset-bottom));text-align:center;font-size:13px;color:#fff;mix-blend-mode:difference;transition:opacity 1s}
+#exit{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;background:rgba(0,0,0,.5);color:#fff;min-height:40px;font-size:14px}
+</style>
+<div id="join"><div>
+<div class="big" id="jName"></div>
+<div id="stripe"></div>
+<p>Turn your brightness all the way up. Tap Join and allow the microphone. When the lights go down, hold your screen toward the court.</p>
+<div id="secWrap" hidden><p style="margin-bottom:4px">Which section are you in?</p><div id="secs"></div></div>
+<label id="torchWrap" style="display:flex;gap:8px;justify-content:center;align-items:center;margin:10px 0;color:#c8c8d4;font-weight:400" hidden><input type="checkbox" id="torch"> Flash my flashlight too</label>
+<button type="button" id="joinBtn">Join the show</button>
+</div></div>
+<div id="stage" hidden><div id="msg"></div><div id="status"></div></div>
+<button type="button" id="exit" hidden>Exit</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const DEF={n:'Lincoln High Lions',c:['e11d2e','ffffff','1d4ed8','000000'],e:'pulse',m:'mic',b:120,s:5,t:0,d:0};
+const FX=['pulse','chase','wave','strobe'];
+const rgb=h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));
+const pal=S=>{const p=S.c.filter(h=>/^[0-9a-f]{6}$/i.test(h)&&h.toLowerCase()!=='000000');return p.length?p:['ffffff']};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- Show engine: identical math on every phone ---------- */
+function engine(S,sec){
+  const P=pal(S),beatMs=60000/S.b,off=S.e==='wave'?sec*180:0,dec=S.e==='strobe'?90:260;
+  let beatT=-1e9,lastK=null;const q=[];
+  const at=(n,len)=>P[((n%len)+len)%len];
+  return{
+    beat(now){q.push(now+off)},
+    clock(now){const k=Math.floor((now-off)/beatMs);if(lastK!==null&&k!==lastK)beatT=now;lastK=k},
+    frame(now){
+      while(q.length&&q[0]<=now)beatT=q.shift();
+      const lvl=Math.max(0,Math.min(1,1-(now-beatT)/dec));
+      let col,lo=.12;
+      if(S.e==='strobe'){col='ffffff';lo=0}
+      else if(S.e==='chase')col=at(Math.floor((now-off)/beatMs),P.length);
+      else col=at(Math.floor((now-off)/(beatMs*4)),P.length);
+      const b=lo+(1-lo)*lvl,[r,g,bl]=rgb(col);
+      return{bg:`rgb(${r*b|0},${g*b|0},${bl*b|0})`,lvl};
+    }
+  };
+}
+
+/* ---------- Microphone beat detector (kick drum energy) ---------- */
+async function startMic(ctx,onBeat,sens){
+  const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const src=ctx.createMediaStreamSource(st),an=ctx.createAnalyser();
+  an.fftSize=1024;an.smoothingTimeConstant=0;src.connect(an);
+  const d=new Uint8Array(an.frequencyBinCount),hi=Math.max(2,Math.round(160/(ctx.sampleRate/an.fftSize))),thr=1.65-sens*.06;
+  let avg=0,last=0;
+  return{stream:st,poll(now){
+    an.getByteFrequencyData(d);let e=0;for(let i=1;i<=hi;i++)e+=d[i];e/=hi;
+    if(e>avg*thr&&e>60&&now-last>280){last=now;onBeat(now)}
+    avg=avg*.93+e*.07;return now-last;
+  }};
+}
+
+/* ---------- Settings <-> link ---------- */
+function readForm(){return{n:$('name').value.trim().slice(0,60)||'Our team',c:['c1','c2','c3','c4'].map(i=>$(i).value.slice(1)),e:$('fx').value,m:$('mClock').checked?'clock':'mic',b:Math.min(200,Math.max(60,+$('bpm').value||120)),s:+$('sens').value,t:$('start').value?new Date($('start').value).getTime():0,d:+$('dur').value||0}}
+function toQuery(S){const q=new URLSearchParams({fan:1,n:S.n,c:S.c.join('-'),e:S.e,m:S.m,b:S.b,s:S.s});if(S.t)q.set('t',S.t);if(S.d)q.set('d',S.d);return q.toString()}
+function fromQuery(){
+  const q=new URLSearchParams(location.search);if(!q.has('fan'))return null;
+  const S={...DEF};if(q.get('n'))S.n=q.get('n').slice(0,60);if(q.get('c'))S.c=q.get('c').split('-').slice(0,4);
+  if(FX.includes(q.get('e')))S.e=q.get('e');if(q.get('m')==='clock')S.m='clock';
+  S.b=Math.min(200,Math.max(60,+q.get('b')||120));S.s=Math.min(10,Math.max(1,+q.get('s')||5));S.t=+q.get('t')||0;S.d=+q.get('d')||0;return S;
+}
+const fanLink=S=>{const b=$('base').value.trim()||location.href.split(/[?#]/)[0];return b+(b.includes('?')?'&':'?')+toQuery(S)};
+function drawQR(el,text,size){el.innerHTML='';if(window.QRCode)new QRCode(el,{text,width:size,height:size,correctLevel:QRCode.CorrectLevel.M});else el.textContent='QR library did not load.'}
+
+/* ---------- Admin ---------- */
+let pv=null,pvRaf=0,qT=0;
+function refresh(){
+  const S=readForm();pv=engine({...S},0);
+  document.documentElement.style.setProperty('--acc','#'+pal(S)[0]);
+  clearTimeout(qT);qT=setTimeout(()=>{const L=fanLink(S);$('link').textContent=L;drawQR($('qr'),L,200);store.set('ls_form',{S,base:$('base').value})},250);
+}
+function pvLoop(){const now=Date.now();if(pv){pv.clock(now);$('pv').style.background=pv.frame(now).bg}pvRaf=requestAnimationFrame(pvLoop)}
+function fillForm(){
+  const sv=store.get('ls_form');$('base').value=sv?.base||location.href.split(/[?#]/)[0];
+  if(!sv?.S)return;const S=sv.S;$('name').value=S.n;S.c.forEach((h,i)=>{if($('c'+(i+1)))$('c'+(i+1)).value='#'+h});
+  if(FX.includes(S.e))$('fx').value=S.e;(S.m==='clock'?$('mClock'):$('mMic')).checked=true;$('bpm').value=S.b;$('sens').value=S.s;$('dur').value=S.d||'';
+}
+$('f').addEventListener('input',refresh);$('f').addEventListener('change',refresh);
+$('f').addEventListener('submit',e=>e.preventDefault());
+$('copy').onclick=async()=>{const L=$('link').textContent;try{await navigator.clipboard.writeText(L);$('copied').textContent='Link copied.'}catch(e){$('copied').textContent='Press and hold the link above to copy it.'}};
+$('board').onclick=()=>{$('bName').textContent=readForm().n;$('boardV').hidden=false;drawQR($('bq'),$('link').textContent||fanLink(readForm()),600);try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}};
+$('bClose').onclick=()=>{$('boardV').hidden=true;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
+$('openFan').onclick=()=>showFan(readForm(),true);
+
+/* ---------- Fan ---------- */
+let FS=null,sec=0,raf=0,wake=null,trk=null,torchOn=false,ctx=null,mic=null;
+function showFan(S,fromAdmin){
+  FS=S;cancelAnimationFrame(pvRaf);
+  $('admin').hidden=true;$('fan').hidden=false;$('join').hidden=false;$('stage').hidden=true;$('exit').hidden=!fromAdmin;
+  $('jName').textContent=S.n;
+  const P=pal(S);$('stripe').style.background=`linear-gradient(90deg,${P.map((h,i)=>`#${h} ${i/P.length*100}% ${(i+1)/P.length*100}%`).join(',')})`;
+  $('joinBtn').style.background='#'+P[0];$('joinBtn').style.color=rgb(P[0]).reduce((a,b)=>a+b)>600?'#000':'#fff';
+  $('secWrap').hidden=S.e!=='wave';
+  $('secs').innerHTML='ABCDEF'.split('').map((l,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===sec}">${l}</button>`).join('');
+  $('torchWrap').hidden=!(navigator.mediaDevices&&/Android/i.test(navigator.userAgent));
+}
+$('secs').onclick=e=>{const b=e.target.closest('button');if(!b)return;sec=+b.dataset.i;[...$('secs').children].forEach(x=>x.setAttribute('aria-pressed',x===b))};
+
+async function initTorch(){try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});trk=st.getVideoTracks()[0];if(!trk.getCapabilities?.().torch){trk.stop();trk=null}}catch(e){trk=null}}
+function setTorch(v){if(!trk||v===torchOn)return;torchOn=v;trk.applyConstraints({advanced:[{torch:v}]}).catch(()=>{})}
+async function getWake(){try{wake=await navigator.wakeLock?.request('screen')}catch(e){}}
+
+$('joinBtn').onclick=async()=>{
+  const S=FS,joinT=Date.now();
+  if(S.m==='mic'){try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){ctx=null}}
+  try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}
+  getWake();
+  const E=engine(S,sec);let note='Running on the clock beat.';
+  if(ctx){try{mic=await startMic(ctx,n=>E.beat(n),S.s);note='Listening to the music.'}catch(e){mic=null;note='Mic is off, so lights follow the clock beat.'}}
+  if($('torch').checked)await initTorch();
+  $('join').hidden=true;$('stage').hidden=false;
+  const st=$('status');st.textContent=note;st.style.opacity=1;setTimeout(()=>st.style.opacity=0,6000);
+  const end=S.d?(S.t||joinT)+S.d*60000:0;
+  const loop=()=>{
+    const now=Date.now(),stage=$('stage'),msg=$('msg');
+    if(S.t&&now<S.t){const s=Math.ceil((S.t-now)/1000);stage.style.background='#000';msg.textContent=`Show starts in ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;setTorch(false)}
+    else if(end&&now>end){stage.style.background='#000';msg.textContent='That\'s the show. Thanks for lighting it up!';setTorch(false)}
+    else{
+      msg.textContent='';
+      if(mic){const since=mic.poll(now);if(since>4000&&st.style.opacity==='0'){st.textContent='Waiting for the beat…';st.style.opacity=1}else if(since<300&&st.textContent==='Waiting for the beat…')st.style.opacity=0}
+      else E.clock(now);
+      const f=E.frame(now);stage.style.background=f.bg;setTorch(f.lvl>.5);
+    }
+    raf=requestAnimationFrame(loop);
+  };
+  loop();
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('stage').hidden){ctx?.resume?.();getWake()}});
+$('exit').onclick=()=>{
+  cancelAnimationFrame(raf);mic?.stream.getTracks().forEach(t=>t.stop());mic=null;try{ctx?.close()}catch(e){}ctx=null;
+  setTorch(false);trk?.stop();trk=null;try{wake?.release()}catch(e){}
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+  $('fan').hidden=true;$('admin').hidden=false;pvLoop();
+};
+
+/* ---------- Route ---------- */
+const QS=fromQuery();
+if(QS)showFan(QS,false);
+else{fillForm();refresh();pvLoop();if(location.hash==='#fan')showFan(readForm(),true)}
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
