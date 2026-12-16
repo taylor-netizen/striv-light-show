@@ -70,12 +70,12 @@ ol li{margin:6px 0}
 </select>
 <label>How phones keep time</label>
 <div class="seg">
-<label><input type="radio" name="mode" id="mMic" value="mic" checked> <b>Listen to music</b>Phones hear the PA and flash on the beat.</label>
+<label><input type="radio" name="mode" id="mMic" value="mic" checked> <b>Listen to music</b>Phones find the song's tempo and flash on the beat. A soft pulse runs until a song starts.</label>
 <label><input type="radio" name="mode" id="mClock" value="clock"> <b>Clock beat</b>No mic needed. Phones flash at your BPM.</label>
 </div>
 <label for="bpm">Song tempo (BPM)</label>
 <input id="bpm" type="number" min="60" max="200" value="120">
-<p class="hint">Sets the beat in clock mode and how fast colors change in both modes.</p>
+<p class="hint">Sets the beat in clock mode and how fast colors change. A rough guess is fine in listen mode.</p>
 <label for="sens">Beat sensitivity</label>
 <input id="sens" type="range" min="1" max="10" value="5">
 <label for="start">Start time (optional)</label>
@@ -141,14 +141,14 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){retu
 /* ---------- Show engine: identical math on every phone ---------- */
 function engine(S,sec){
   const P=pal(S),beatMs=60000/S.b,off=S.e==='wave'?sec*180:0,dec=S.e==='strobe'?90:260;
-  let beatT=-1e9,lastK=null;const q=[];
+  let beatT=-1e9,amp=1,lastK=null;const q=[];
   const at=(n,len)=>P[((n%len)+len)%len];
   return{
-    beat(now){q.push(now+off)},
-    clock(now){const k=Math.floor((now-off)/beatMs);if(lastK!==null&&k!==lastK)beatT=now;lastK=k},
+    beat(now,a=1){q.push([now+off,a])},
+    clock(now,a=1){const k=Math.floor((now-off)/beatMs);if(lastK!==null&&k!==lastK){beatT=now;amp=a}lastK=k},
     frame(now){
-      while(q.length&&q[0]<=now)beatT=q.shift();
-      const lvl=Math.max(0,Math.min(1,1-(now-beatT)/dec));
+      while(q.length&&q[0][0]<=now)[beatT,amp]=q.shift();
+      const lvl=amp*Math.max(0,Math.min(1,1-(now-beatT)/dec));
       let col,lo=.12;
       if(S.e==='strobe'){col='ffffff';lo=0}
       else if(S.e==='chase')col=at(Math.floor((now-off)/beatMs),P.length);
@@ -159,17 +159,58 @@ function engine(S,sec){
   };
 }
 
-/* ---------- Microphone beat detector (kick drum energy) ---------- */
-async function startMic(ctx,onBeat,sens){
+/* ---------- Beat tracker: finds the song's steady tempo, so talking and crowd noise don't flash ---------- */
+/*TRK*/
+function tracker(P0){
+  const lo=P0/Math.SQRT2,hi=P0*Math.SQRT2,LAT=60,T2=2*Math.PI,t0=Date.now();
+  const C=tracker.C||{n:10,thr:.75,hold:1200,keep:.7,bad:2,gone:5000};
+  let on=[],P=0,phi=0,cand=null,good=0,k=null,fired=0,bad=0;
+  const R=(p,now)=>{let re=0,im=0,w=0;for(const t of on){const g=Math.exp((t-now)/5000),a=T2*t/p;re+=g*Math.cos(a);im+=g*Math.sin(a);w+=g}return{r:Math.hypot(re,im)/w,a:Math.atan2(im,re)}};
+  const best=(a,b,st,now)=>{let bp=a,bs=-1;for(let p=a;p<b;p+=st){const s=R(p/2,now).r+.5*R(p,now).r;if(s>bs){bs=s;bp=p}}return bp};
+  const lock=(p,now)=>{P=p;phi=R(P,now).a/T2*P;good=now};
+  return{
+    get bpm(){return P?Math.round(60000/P):0},
+    onset(now){
+      now-=t0;on.push(now);while(now-on[0]>8000)on.shift();
+      if(P){const p=best(Math.max(lo,P*.96),Math.min(hi,P*1.04),1,now),r=R(p/2,now).r;if(on.length>=5&&r>=C.keep){lock(P*.6+p*.4,now);bad=0}else if(r<.5&&++bad>=C.bad)P=0;return}
+      if(on.length<C.n){cand=null;return}
+      const p=best(lo,hi,1,now);
+      if(R(p/2,now).r<C.thr){cand=null;return}
+      if(cand&&Math.abs(p/cand.p-1)<.04){if(now-cand.t>=C.hold){lock(p,now);cand=null;bad=0}}
+      else cand={p,t:now};
+    },
+    tick(now){
+      now-=t0;if(!P)return false;
+      if(now-good>C.gone){P=0;k=null;cand=null;return false}
+      const n=Math.floor((now+LAT-phi)/P);
+      if(n!==k){k=n;if(now-fired>P*.6){fired=now;return true}}
+      return false;
+    }
+  };
+}
+/* Onset detector: a sharp jump in bass energy (dB) */
+function onsetDet(sens){
+  const need=9.6-.66*sens;let hist=[],avg=-90,last=0,prev=0;
+  return(now,db)=>{
+    while(hist.length&&now-hist[0][0]>70)hist.shift();
+    let base=Infinity;for(const h of hist)base=Math.min(base,h[1]);
+    const hit=db-base>need&&db>avg+3&&db>-65&&now-last>220;
+    if(hit)last=now;
+    hist.push([now,db]);avg+=(db-avg)*Math.min(1,(now-prev)/800);prev=now;
+    return hit;
+  };
+}
+/*END*/
+async function startMic(ctx,sens,P0){
   const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
   const src=ctx.createMediaStreamSource(st),an=ctx.createAnalyser();
-  an.fftSize=1024;an.smoothingTimeConstant=0;src.connect(an);
-  const d=new Uint8Array(an.frequencyBinCount),hi=Math.max(2,Math.round(160/(ctx.sampleRate/an.fftSize))),thr=1.65-sens*.06;
-  let avg=0,last=0;
-  return{stream:st,poll(now){
-    an.getByteFrequencyData(d);let e=0;for(let i=1;i<=hi;i++)e+=d[i];e/=hi;
-    if(e>avg*thr&&e>60&&now-last>280){last=now;onBeat(now)}
-    avg=avg*.93+e*.07;return now-last;
+  an.fftSize=2048;an.smoothingTimeConstant=0;an.minDecibels=-90;an.maxDecibels=-10;src.connect(an);
+  const d=new Uint8Array(an.frequencyBinCount),hz=ctx.sampleRate/an.fftSize,a=Math.max(1,Math.round(45/hz)),b=Math.round(250/hz);
+  const T=tracker(P0),det=onsetDet(sens);
+  return{stream:st,T,poll(now){
+    an.getByteFrequencyData(d);let p=1e-12;for(let i=a;i<=b;i++)p+=10**((d[i]/255*80-90)/10);
+    if(det(now,10*Math.log10(p)))T.onset(now);
+    return T.tick(now);
   }};
 }
 
@@ -228,8 +269,8 @@ $('joinBtn').onclick=async()=>{
   if(S.m==='mic'){try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){ctx=null}}
   try{document.documentElement.requestFullscreen?.().catch(()=>{})}catch(e){}
   getWake();
-  const E=engine(S,sec);let note='Running on the clock beat.';
-  if(ctx){try{mic=await startMic(ctx,n=>E.beat(n),S.s);note='Listening to the music.'}catch(e){mic=null;note='Mic is off, so lights follow the clock beat.'}}
+  const E=engine(S,sec);let note='Running on the clock beat.',locked=false;
+  if(ctx){try{mic=await startMic(ctx,S.s,60000/S.b);note='Listening for the music. Lights lock on after a few seconds of a song.'}catch(e){mic=null;note='Mic is off, so lights follow the clock beat.'}}
   if($('torch').checked)await initTorch();
   $('join').hidden=true;$('stage').hidden=false;
   const st=$('status');st.textContent=note;st.style.opacity=1;setTimeout(()=>st.style.opacity=0,6000);
@@ -240,7 +281,12 @@ $('joinBtn').onclick=async()=>{
     else if(end&&now>end){stage.style.background='#000';msg.textContent='That\'s the show. Thanks for lighting it up!';setTorch(false)}
     else{
       msg.textContent='';
-      if(mic){const since=mic.poll(now);if(since>4000&&st.style.opacity==='0'){st.textContent='Waiting for the beat…';st.style.opacity=1}else if(since<300&&st.textContent==='Waiting for the beat…')st.style.opacity=0}
+      if(mic){
+        if(mic.poll(now))E.beat(now);
+        const bpm=mic.T.bpm;
+        if(!bpm)E.clock(now,.4);
+        if(!!bpm!==locked){locked=!!bpm;if(locked){st.textContent=`Locked to the beat: ${bpm} BPM`;st.style.opacity=1;setTimeout(()=>st.style.opacity=0,3000)}}
+      }
       else E.clock(now);
       const f=E.frame(now);stage.style.background=f.bg;setTorch(f.lvl>.5);
     }
